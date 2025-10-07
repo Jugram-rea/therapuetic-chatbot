@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""
+therapeutic_chatbot.py
+A small rule-based therapeutic chatbot (console) for a school project.
+Features:
+ - Empathetic responses based on keywords
+ - Breathing exercise and mindfulness prompts
+ - Journaling prompts
+ - Crisis detection: provides helpline guidance (NOT a replacement for professionals)
+ - Chat logging
+ - Colorful terminal output
+Usage: python3 therapeutic_chatbot.py
+"""
+import re, random, time, sys, os
+
+# ---------- Colors ----------
+class Colors:
+    BOT = '\033[96m'        # Cyan
+    USER = '\033[92m'       # Green
+    WARNING = '\033[91m'    # Red
+    TIP = '\033[93m'        # Yellow
+    BOLD = '\033[1m'
+    END = '\033[0m'
+
+# ---------- Responses ----------
+GREETINGS = [
+    "Hi — I'm here to listen. How are you feeling today?",
+    "Hello! I'm your supportive chatbot. What's on your mind?",
+    "Hey, I'm here for you. Tell me how you're doing."
+]
+
+EMPATHY_RESPONSES = [
+    "That sounds really tough. I'm sorry you're going through that.",
+    "I hear you — that must be difficult.",
+    "Thanks for sharing that with me. It makes sense to feel that way."
+]
+
+COPING_TIPS = [
+    "Try a 4-4-4 breathing: breathe in 4s, hold 4s, out 4s. Repeat 4 times.",
+    "Take a 5-minute break and notice 5 things you can see, 4 you can touch, 3 you can hear.",
+    "Writing down one small thing you're grateful for can help shift your mood."
+]
+
+JOURNAL_PROMPTS = [
+    "What is one thing that went well today, however small?",
+    "Describe a moment you felt calm — what helped you feel that way?",
+    "What's a worry you can set aside for now? Why does it feel heavy?"
+]
+
+ENCOURAGEMENTS = [
+    "You're doing your best. That's enough for now.",
+    "Small steps count. It's okay to go slowly.",
+    "You are not alone — many people feel this way sometimes."
+]
+
+CRISIS_KEYWORDS = ["suicide","kill myself","end my life","hurt myself","self-harm","want to die"]
+SAFE_HELP = (
+    "I'm really sorry you're feeling this way. I can't help in a crisis. "
+    "Please consider contacting a trusted person or a local crisis line immediately. "
+    "If you're able, call your local emergency number now."
+)
+
+# ---------- Helper Functions ----------
+def detect_crisis(text):
+    t = text.lower()
+    return any(kw in t for kw in CRISIS_KEYWORDS)
+
+def detect_feeling(text):
+    t = text.lower()
+    if any(w in t for w in ["sad","down","unhappy","depressed","blue","hopeless","lonely","cry"]):
+        return "sad"
+    if any(w in t for w in ["stres","anx","nerv","worri","panic","overwhelm","tense"]):
+        return "stressed"
+    if any(w in t for w in ["happy","good","great","fine","okay","ok","content","relieved"]):
+        return "okay"
+    return "unsure"
+
+def safe_print(msg, color=Colors.BOT):
+    print(f"{color}{msg}{Colors.END}")
+    sys.stdout.flush()
+
+def log_chat(user_input, bot_response):
+    """Append conversation to a log file."""
+    with open("chat_history.txt", "a") as f:
+        f.write(f"User: {user_input}\nBot: {bot_response}\n\n")
+
+# ---------- Breathing Exercise ----------
+def breathing_exercise():
+    safe_print("\nLet's try a short breathing exercise (4 rounds). Follow along.", Colors.TIP)
+    for i in range(1,5):
+        safe_print(f"{Colors.BOLD}Round {i}:{Colors.END} Breathe in... (4s)")
+        time.sleep(4)
+        safe_print(f"{Colors.BOLD}Hold...{Colors.END} (4s)")
+        time.sleep(4)
+        safe_print(f"{Colors.BOLD}Breathe out...{Colors.END} (4s)\n")
+        time.sleep(4)
+    safe_print("How do you feel now?", Colors.TIP)
+
+# ---------- Main Chat Loop ----------
+def main():
+    safe_print(random.choice(GREETINGS))
+    sad_counter = 0
+    stress_counter = 0
+
+    while True:
+        try:
+            user = input(f"{Colors.USER}> {Colors.END}").strip()
+        except (EOFError, KeyboardInterrupt):
+            safe_print("\nTake care — you can come back anytime. Goodbye!", Colors.TIP)
+            break
+
+        if not user:
+            safe_print("It's okay to take your time. When you're ready, you can tell me more.", Colors.TIP)
+            continue
+
+        # Crisis detection
+        if detect_crisis(user):
+            response = f"{Colors.WARNING}\n{SAFE_HELP}\nHere are some international resources you might contact if available:\n" \
+                       "- Befrienders Worldwide: https://www.befrienders.org/\n" \
+                       "- Local emergency services (police/ambulance)\n" \
+                       "Please reach out to someone you trust.\n{Colors.END}"
+            safe_print(response, Colors.WARNING)
+            log_chat(user, SAFE_HELP)
+            continue
+
+        # Detect mood
+        feeling = detect_feeling(user)
+        response = random.choice(EMPATHY_RESPONSES)
+        safe_print(response)
+        log_chat(user, response)
+
+        # Persistent mood tracking
+        if feeling == "stressed":
+            stress_counter += 1
+            if stress_counter >= 3:
+                safe_print("You've been stressed for a while. Shall we do a breathing exercise? (yes/no)", Colors.TIP)
+                ans = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+                if ans.startswith("y"):
+                    breathing_exercise()
+                    stress_counter = 0
+                else:
+                    tip = random.choice(COPING_TIPS)
+                    safe_print(tip, Colors.TIP)
+                    log_chat(user, tip)
+                continue
+
+            safe_print("Stress detected. Would you like a breathing exercise, coping tip, or journaling prompt? (type 'breath','tip','journal')", Colors.TIP)
+            sub = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+            if "breath" in sub:
+                breathing_exercise()
+                stress_counter = 0
+                continue
+            elif "tip" in sub:
+                tip = random.choice(COPING_TIPS)
+                safe_print(tip, Colors.TIP)
+                log_chat(user, tip)
+                continue
+            elif "journal" in sub:
+                prompt = random.choice(JOURNAL_PROMPTS)
+                safe_print(prompt, Colors.TIP)
+                log_chat(user, prompt)
+                continue
+            else:
+                safe_print(random.choice(ENCOURAGEMENTS), Colors.TIP)
+                continue
+
+        elif feeling == "sad":
+            sad_counter += 1
+            if sad_counter >= 3:
+                safe_print("Repeated sadness detected. Want a journaling prompt? (yes/no)", Colors.TIP)
+                ans = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+                if ans.startswith("y"):
+                    prompt = random.choice(JOURNAL_PROMPTS)
+                    safe_print(prompt, Colors.TIP)
+                    log_chat(user, prompt)
+                    sad_counter = 0
+                else:
+                    safe_print(random.choice(ENCOURAGEMENTS), Colors.TIP)
+                continue
+
+            safe_print("Feeling sad? Would you like a journaling prompt or positive distraction? (type 'journal' or 'distract')", Colors.TIP)
+            sub = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+            if "journal" in sub:
+                prompt = random.choice(JOURNAL_PROMPTS)
+                safe_print(prompt, Colors.TIP)
+                log_chat(user, prompt)
+                continue
+            elif "distract" in sub:
+                safe_print("Try listening to a favourite song or looking at happy photos. Want a motivational quote? (yes/no)", Colors.TIP)
+                ans = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+                if ans.startswith("y"):
+                    encouragement = random.choice(ENCOURAGEMENTS)
+                    safe_print(encouragement, Colors.TIP)
+                    log_chat(user, encouragement)
+                continue
+            else:
+                safe_print(random.choice(ENCOURAGEMENTS), Colors.TIP)
+                continue
+
+        elif feeling == "okay":
+            safe_print("Good to hear you're okay. Quick wellbeing check-in or tip? (type 'check' or 'tip')", Colors.TIP)
+            sub = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+            if "check" in sub:
+                safe_print("On a scale of 1–10, how would you rate your mood right now?", Colors.TIP)
+                _ = input(f"{Colors.USER}> {Colors.END}")
+                safe_print("Thanks for sharing! Small positive habits help maintain wellbeing.", Colors.TIP)
+                continue
+            elif "tip" in sub:
+                tip = random.choice(COPING_TIPS)
+                safe_print(tip, Colors.TIP)
+                log_chat(user, tip)
+                continue
+            else:
+                safe_print(random.choice(ENCOURAGEMENTS), Colors.TIP)
+                continue
+
+        else:
+            safe_print("Would you like a tip, breathing exercise, or journaling prompt? (type 'tip','breath','journal')", Colors.TIP)
+            sub = input(f"{Colors.USER}> {Colors.END}").strip().lower()
+            if "breath" in sub:
+                breathing_exercise()
+                continue
+            elif "tip" in sub:
+                tip = random.choice(COPING_TIPS)
+                safe_print(tip, Colors.TIP)
+                log_chat(user, tip)
+                continue
+            elif "journal" in sub:
+                prompt = random.choice(JOURNAL_PROMPTS)
+                safe_print(prompt, Colors.TIP)
+                log_chat(user, prompt)
+                continue
+            else:
+                safe_print(random.choice(ENCOURAGEMENTS), Colors.TIP)
+                continue
+
+if __name__ == '__main__':
+    if not os.path.exists("chat_history.txt"):
+        open("chat_history.txt", "w").close()
+    main()
